@@ -126,6 +126,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
+    { name = "slack-sdk" },
     { name = "slowapi" },
     { name = "sqlalchemy" },
     { name = "structlog" },
@@ -149,6 +150,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.5" },
     { name = "pydantic-settings", specifier = ">=2.15.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
+    { name = "slack-sdk", specifier = ">=3.49.0" },
     { name = "slowapi", specifier = ">=0.1.10" },
     { name = "sqlalchemy", specifier = ">=2.0.52" },
     { name = "structlog", specifier = ">=26.1.0" },
@@ -1040,6 +1042,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/78/fa/0f9c2020dc316c53d983be011720b8157cc052b97e3f4dfa7db6d0f880a6/ruff-0.16.10-py3-none-win32.whl", hash = "sha256:2a12e01cb9156c10c466f63b46eaae5ecea28dfbd21b5836353ae498e7d1349a", size = 10139176, upload-time = "2026-10-01T18:03:13.267Z" },
     { url = "https://files.pythonhosted.org/packages/99/29/cfb0df9448d4d4ad48c2de029ada9ebd71baa6da983a6c77ee6c6cd0fe82/ruff-0.16.10-py3-none-win_amd64.whl", hash = "sha256:97f2015c92aa97105b0eab19eb5d224884399281cfc5da86a92db4ab5e7fb2ca", size = 10584734, upload-time = "2026-10-01T18:03:16.006Z" },
     { url = "https://files.pythonhosted.org/packages/fc/05/c16957eb287c3fc062e032619a25868d93d408a844b725bcf514f7a378ff/ruff-0.16.10-py3-none-win_arm64.whl", hash = "sha256:25a65fe998c4e6861ec079ada5826a2fc605e6cbccbe9dcd7fac1f54e791621b", size = 10366440, upload-time = "2026-10-01T18:03:19.04Z" },
+]
+
+[[package]]
+name = "slack-sdk"
+version = "3.49.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/5e/10284ed3cf6a62cbae058c827be2ea20b88fb65e2d4b34adcdb4f364b19d/slack_sdk-3.49.0.tar.gz", hash = "sha256:e31fc8ad75faf7e6a06e6774d8f3c86b17e0f193cc3c5d0cca3ec7140555c05b", size = 283311, upload-time = "2026-12-04T00:50:05.886Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/52/10/d7cbf54180d1c0f56f3a9bdb342a17908e6c8d70342ff394b8b8dbc761bd/slack_sdk-3.49.0-py3-none-any.whl", hash = "sha256:1f3f8fc94c1206779c7b7639c5c7f5396dc09d1b004c090870e654f4bfc7fff8", size = 342574, upload-time = "2026-12-04T00:50:04.014Z" },
 ]
 
 [[package]]

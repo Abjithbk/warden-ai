@@ -29,6 +29,7 @@ from backend.models.enums import (
 )
 from backend.models.incident import Incident
 from backend.models.policy_check import PolicyCheck
+from backend.services.slack_notification import send_incident_notification
 
 router = APIRouter(prefix="/internal", tags=["internal"])
 
@@ -122,7 +123,16 @@ def ingest(req: IngestRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
         raise
 
 
+
 def _handle_alert_fired(db: Session, req: IngestRequest) -> dict:
+    # Avoid sending duplicate Slack notifications for an existing incident.
+    is_new_incident = (
+        db.query(Incident.id)
+        .filter(Incident.fingerprint == req.fingerprint)
+        .first()
+        is None
+    )
+
     incident = _get_or_create_incident(db, req)
 
     db.add(Detection(
@@ -139,15 +149,37 @@ def _handle_alert_fired(db: Session, req: IngestRequest) -> dict:
             "started_at": req.started_at,
         },
     ))
+
     db.add(AuditLogEntry(
         incident_id=incident.id,
         actor="detector",
         action="alert_fired",
-        detail={"alertname": req.alertname, "fingerprint": req.fingerprint},
+        detail={
+            "alertname": req.alertname,
+            "fingerprint": req.fingerprint,
+        },
     ))
 
+    # Commit the incident before sending the notification.
     db.commit()
-    return {"status": "ok", "event": "alert_fired", "incident_id": incident.id}
+
+    # Send Slack notification only for a newly created incident.
+    if is_new_incident:
+        send_incident_notification(
+            alertname=req.alertname,
+            service=req.service,
+            namespace=req.namespace,
+            severity=req.severity,
+            summary=req.summary,
+            description=req.description,
+            fingerprint=req.fingerprint,
+        )
+
+    return {
+        "status": "ok",
+        "event": "alert_fired",
+        "incident_id": incident.id,
+    }
 
 
 def _handle_diagnosis_complete(db: Session, req: IngestRequest) -> dict:

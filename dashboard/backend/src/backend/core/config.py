@@ -28,10 +28,13 @@ class Settings(BaseSettings):
     # --- Database ---
     # SQLite for local dev by default. Swap to Postgres later by changing
     # this one value, e.g. postgresql+psycopg://user:pass@host:5432/warden
-    database_url: str
+    database_url: str = "sqlite:///./warden.db"
 
     # --- Slack ---
     slack_signing_secret: str = ""
+        # --- Slack ---
+    slack_bot_token: str = ""
+    slack_channel_id: str = ""
 
     # --- Rate limiting ---
     rate_limit_default: str = "60/minute"
