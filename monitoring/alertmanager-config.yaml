@@ -8,14 +8,16 @@ metadata:
 spec:
   route:
     receiver: warden-detector-receiver
-    groupBy: ["alertname", "service"]
+    groupBy:
+      - alertname
+      - service
     groupWait: 10s
     groupInterval: 1m
     repeatInterval: 1h
     matchers:
       - name: alertname
         matchType: "=~"
-        value: "WardenErrorBudgetBurn.*"
+        value: "Warden.*"
   receivers:
     - name: warden-detector-receiver
       webhookConfigs:
