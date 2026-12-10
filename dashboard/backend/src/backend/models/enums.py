@@ -25,6 +25,7 @@ class IncidentStatus(str, enum.Enum):
 class PolicyVerdict(str, enum.Enum):
     approved = "approved"
     denied = "denied"
+    needs_approval = "needs_approval"
 
 
 class ApprovalStatus(str, enum.Enum):
@@ -39,6 +40,7 @@ class ActionType(str, enum.Enum):
     scale_deployment = "scale_deployment"
     rollback_deployment = "rollback_deployment"
     toggle_feature_flag = "toggle_feature_flag"
+    rollout_restart = "rollout_restart"
 
 
 class ActionStatus(str, enum.Enum):

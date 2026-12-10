@@ -1,3 +1,4 @@
+from __future__ import annotations
 import chromadb
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from pathlib import Path

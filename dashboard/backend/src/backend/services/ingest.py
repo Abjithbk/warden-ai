@@ -1,0 +1,186 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+import re
+from backend.models.audit import AuditLogEntry
+from backend.models.enums import IncidentSeverity, IncidentStatus, PolicyVerdict
+from backend.models.incident import (
+    AgentDecision,
+    Detection,
+    Incident,
+    PolicyCheck,
+)
+from backend.schemas.ingest import IngestPayload
+POD_RE = re.compile(r"Pod (\S+?)-[a-z0-9]{8,10}-[a-z0-9]{5}\b")
+DEFAULT_NAMESPACE = "warden-demo"
+
+STATUS_MAP = {
+    "firing": IncidentStatus.active,
+    "resolved": IncidentStatus.resolved,
+}
+
+# Alertmanager uses "warning"/"info", which your enum doesn't have
+SEVERITY_MAP = {
+    "critical": IncidentSeverity.critical,
+    "high": IncidentSeverity.high,
+    "warning": IncidentSeverity.medium,
+    "medium": IncidentSeverity.medium,
+    "info": IncidentSeverity.low,
+    "low": IncidentSeverity.low,
+}
+
+VERDICT_MAP = {
+    "allowed": PolicyVerdict.approved,
+    "approved": PolicyVerdict.approved,
+    "needs_approval": PolicyVerdict.needs_approval,
+    "denied": PolicyVerdict.denied,
+}
+
+
+def _lookup(mapping: dict, key: str, field: str):
+    try:
+        return mapping[key.lower()]
+    except KeyError:
+        raise ValueError(f"Unknown {field}: {key!r}")
+
+
+def ingest(db: Session, payload: IngestPayload) -> Incident:
+    i = payload.incident
+    status = _lookup(STATUS_MAP, i.status, "status")
+    severity = _lookup(SEVERITY_MAP, i.severity, "severity")
+
+    inc = db.scalar(select(Incident).where(Incident.fingerprint == i.fingerprint))
+
+    if inc is None:
+        inc = Incident(
+            fingerprint=i.fingerprint,
+            alertname=i.alertname,
+            title=i.summary or i.alertname,
+            service=i.service,
+            namespace=DEFAULT_NAMESPACE,
+            severity=severity,
+            status=status,
+            summary=i.summary,
+            description=i.description,
+            slo=i.slo,
+            burn=i.burn,
+            started_at=i.started_at,
+        )
+        db.add(inc)
+        db.flush()
+        db.add(
+            AuditLogEntry(
+                incident_id=inc.id,
+                actor="alert-receiver",
+                action="incident_created",
+                detail={"fingerprint": i.fingerprint},
+            )
+        )
+    else:
+        # same fingerprint = alert re-fired or resolved: update, don't duplicate
+        inc.severity = severity
+        inc.status = status
+        if i.burn is not None:
+            inc.burn = i.burn
+        if status == IncidentStatus.resolved:
+            inc.resolved_at = i.resolved_at or datetime.now(timezone.utc)
+        else:
+            inc.resolved_at = None
+
+    # keep every webhook call as raw evidence
+    db.add(
+        Detection(
+            incident_id=inc.id,
+            source="alertmanager",
+            signal=i.alertname,
+            raw_payload=i.model_dump(mode="json"),
+        )
+    )
+
+    if payload.diagnosis:
+        d = payload.diagnosis
+        dec = AgentDecision(
+            incident_id=inc.id,
+            proposed_action=d.action,
+            target=d.target,
+            namespace=d.namespace,
+            reason=d.reason,
+            risk=d.risk,
+            confidence=d.confidence or 0.0,
+            reasoning_trace=[{"step": "diagnosis", "reason": d.reason}],
+        )
+        db.add(dec)
+        db.flush()
+
+        if payload.policy:
+            p = payload.policy
+            verdict = _lookup(VERDICT_MAP, p.policy_status, "policy_status")
+            db.add(
+                PolicyCheck(
+                    incident_id=inc.id,
+                    agent_decision_id=dec.id,
+                    verdict=verdict,
+                    reason="\n".join(p.policy_reasons) or p.policy_status,
+                    policy_name="opa",
+                )
+            )
+            if verdict == PolicyVerdict.needs_approval:
+                inc.status = IncidentStatus.awaiting_approval
+
+    db.commit()
+    db.refresh(inc)
+    return inc
+
+def _service_name(e) -> str:
+    # workaround: the receiver sends the kube-state-metrics target as "service"
+    if e.service.startswith("prometheus-kube-state-metrics") and e.summary:
+        m = POD_RE.search(e.summary)
+        if m:
+            return m.group(1)
+    return e.service
+
+
+def ingest_alert(db: Session, e) -> Incident:
+    resolved = e.event == "alert_resolved"
+    severity = _lookup(SEVERITY_MAP, e.severity, "severity")
+    inc = db.scalar(select(Incident).where(Incident.fingerprint == e.fingerprint))
+
+    if inc is None:
+        inc = Incident(
+            fingerprint=e.fingerprint,
+            alertname=e.alertname,
+            title=e.summary or e.alertname,
+            service=_service_name(e),
+            namespace=e.namespace,
+            severity=severity,
+            status=IncidentStatus.resolved if resolved else IncidentStatus.active,
+            summary=e.summary,
+            description=e.description,
+            slo=e.slo,
+            burn=e.burn,
+            started_at=e.started_at,
+            resolved_at=(e.resolved_at or datetime.now(timezone.utc)) if resolved else None,
+        )
+        db.add(inc)
+        db.flush()
+        db.add(AuditLogEntry(incident_id=inc.id, actor="alert-receiver",
+                             action="incident_created",
+                             detail={"fingerprint": e.fingerprint}))
+    else:
+        inc.severity = severity
+        if resolved:
+            inc.status = IncidentStatus.resolved
+            inc.resolved_at = e.resolved_at or datetime.now(timezone.utc)
+        elif inc.status == IncidentStatus.resolved:   # re-fired after resolve
+            inc.status = IncidentStatus.active
+            inc.resolved_at = None
+        # otherwise keep status: don't knock an awaiting_approval incident back to active
+        if e.burn is not None:
+            inc.burn = e.burn
+
+    db.add(Detection(incident_id=inc.id, source="alertmanager", signal=e.alertname,
+                     raw_payload=e.model_dump(mode="json")))
+    db.commit()
+    db.refresh(inc)
+    return inc

@@ -3,7 +3,7 @@ FROM python:3.12-slim AS builder
 RUN pip install --no-cache-dir uv==0.12.17
 
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY agent/pyproject.toml agent/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 FROM python:3.12-slim
@@ -14,8 +14,9 @@ WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
 
-COPY main.py graph.py schemas.py entrypoint.sh ./
-COPY rag/ ./rag/
+COPY agent/main.py agent/graph.py agent/schemas.py agent/tools.py agent/entrypoint.sh ./
+COPY agent/rag/ ./rag/
+COPY policies/client.py ./policies/client.py
 
 RUN chmod +x entrypoint.sh && chown -R app:app /app
 
