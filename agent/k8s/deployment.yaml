@@ -30,6 +30,8 @@ spec:
                   key: GROQ_API_KEY
             - name: OPA_URL
               value: "http://opa.warden-system.svc.cluster.local:8181/v1/data/warden/remediation/decision"
+            - name: DASHBOARD_URL
+              value: "http://warden-dashboard.warden-system.svc:8000"
           readinessProbe:
             httpGet:
               path: /healthz
