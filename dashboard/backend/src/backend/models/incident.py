@@ -41,17 +41,33 @@ class Incident(Base, TimestampMixin):
     __tablename__ = "incidents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    fingerprint : Mapped[str] = mapped_column(
+        String(64) , unique=True , index=True,nullable=False
+    )
+
+    alertname : Mapped[str] = mapped_column (
+        String(255) , nullable=False
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     service: Mapped[str] = mapped_column(String(255), nullable=False)
     namespace: Mapped[str] = mapped_column(String(255), nullable=False)
 
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    slo: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    burn: Mapped[float | None] = mapped_column(Float, nullable=True)
+
     severity: Mapped[IncidentSeverity] = mapped_column(
-        Enum(IncidentSeverity, native_enum=False), nullable=False
+        Enum(IncidentSeverity, native_enum=False , length = 32), nullable=False
     )
     status: Mapped[IncidentStatus] = mapped_column(
-        Enum(IncidentStatus, native_enum=False),
+        Enum(IncidentStatus, native_enum=False,length = 32),
         nullable=False,
         default=IncidentStatus.active,
+    )
+
+    started_at : Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True) , nullable=True
     )
     resolved_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -117,9 +133,14 @@ class AgentDecision(Base, TimestampMixin):
         JSON, nullable=False, default=list
     )
     proposed_action: Mapped[ActionType] = mapped_column(
-        Enum(ActionType, native_enum=False), nullable=False
+        Enum(ActionType, native_enum=False , length = 32), nullable=False
     )
     target: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    namespace: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    risk: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
     incident: Mapped["Incident"] = relationship(back_populates="agent_decisions")
@@ -136,7 +157,7 @@ class PolicyCheck(Base, TimestampMixin):
         ForeignKey("agent_decisions.id"), nullable=False, index=True
     )
     verdict: Mapped[PolicyVerdict] = mapped_column(
-        Enum(PolicyVerdict, native_enum=False), nullable=False
+        Enum(PolicyVerdict, native_enum=False,length=32), nullable=False
     )
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     policy_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -165,7 +186,7 @@ class ApprovalRequest(Base, TimestampMixin):
         ForeignKey("policy_checks.id"), nullable=False, index=True
     )
     status: Mapped[ApprovalStatus] = mapped_column(
-        Enum(ApprovalStatus, native_enum=False),
+        Enum(ApprovalStatus, native_enum=False,length=32),
         nullable=False,
         default=ApprovalStatus.pending,
     )
@@ -191,11 +212,11 @@ class RemediationAction(Base, TimestampMixin):
         ForeignKey("approval_requests.id"), nullable=False, index=True
     )
     action_type: Mapped[ActionType] = mapped_column(
-        Enum(ActionType, native_enum=False), nullable=False
+        Enum(ActionType, native_enum=False,length=32), nullable=False
     )
     target: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[ActionStatus] = mapped_column(
-        Enum(ActionStatus, native_enum=False),
+        Enum(ActionStatus, native_enum=False,length=32),
         nullable=False,
         default=ActionStatus.pending,
     )
