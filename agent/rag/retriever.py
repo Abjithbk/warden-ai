@@ -18,7 +18,12 @@ def get_runbook(alert_name: str, n_results: int = 1) -> str:
 def get_similar_incidents(description: str, n_results: int = 3) -> str:
     col = get_incident_collection()
     try:
-        results = col.query(query_texts=[description], n_results=n_results)
+        count = col.count()
+        if count == 0:
+            return ""
+        # Guard: cannot request more results than documents in collection
+        effective_n = min(n_results, count)
+        results = col.query(query_texts=[description], n_results=effective_n)
         docs = results.get("documents", [[]])[0]
         return "\n\n".join(docs) if docs else ""
     except Exception:

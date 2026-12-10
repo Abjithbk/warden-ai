@@ -5,6 +5,7 @@ import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 from graph import build_graph
+from rag.retriever import store_incident
 
 logging.basicConfig(
     level=logging.INFO,
