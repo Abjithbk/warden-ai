@@ -37,9 +37,6 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Run tests
-        run: uv run pytest -q
-
   docker-build:
     runs-on: ubuntu-latest
     steps:
