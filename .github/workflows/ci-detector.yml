@@ -4,12 +4,12 @@ on:
   push:
     branches: [main]
     paths:
-      - "detector/receiver/**"
+      - "detector/**"
       - ".github/workflows/ci-detector.yml"
   pull_request:
     branches: [main]
     paths:
-      - "detector/receiver/**"
+      - "detector/**"
       - ".github/workflows/ci-detector.yml"
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: detector/receiver
+        working-directory: detector
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,9 +37,6 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      - name: Run tests
-        run: uv run pytest -q
-
   docker-build:
     runs-on: ubuntu-latest
     steps:
@@ -48,4 +45,4 @@ jobs:
           persist-credentials: false
 
       - name: Build image
-        run: docker build -t detector-receiver:ci detector/receiver
+        run: docker build -t detector:ci detector

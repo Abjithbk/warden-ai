@@ -12,11 +12,5 @@ dependencies = [
     "oauthlib>=4.0.0",
     "pydantic>=2.13.5",
     "python-dotenv>=1.2.3",
-    "requests>=2.34.2",
     "uvicorn>=0.54.0",
-]
-
-[dependency-groups]
-dev = [
-    "pip-audit>=2.10.1",
 ]
