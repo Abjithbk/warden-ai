@@ -1,5 +1,7 @@
 """
-Shared enums for model status fields.
+Shared enums for model status fields. Kept in one place so the same set of
+values is used consistently across models, API schemas, and the frontend
+contract (these string values are what the API actually returns as JSON).
 """
 
 import enum
@@ -31,9 +33,9 @@ class ApprovalStatus(str, enum.Enum):
     rejected = "rejected"
 
 
+# The four whitelisted remediation actions — nothing outside this set.
 class ActionType(str, enum.Enum):
     restart_pod = "restart_pod"
-    rollout_restart = "rollout_restart"
     scale_deployment = "scale_deployment"
     rollback_deployment = "rollback_deployment"
     toggle_feature_flag = "toggle_feature_flag"
