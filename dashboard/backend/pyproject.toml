@@ -14,7 +14,6 @@ dependencies = [
     "psycopg[binary]>=3.3.5",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.2",
-    "slack-sdk>=3.49.0",
     "slowapi>=0.1.10",
     "sqlalchemy>=2.0.52",
     "structlog>=26.1.0",
@@ -32,6 +31,7 @@ build-backend = "uv_build"
 dev = [
     "httpx2>=2.13.0",
     "mypy>=2.3.1",
+    "pip-audit>=2.10.1",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.16.8",
@@ -44,4 +44,4 @@ extend-ignore = ["B008"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-testpaths = ["src/backend/tests"]
+testpaths = ["tests"]
