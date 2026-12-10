@@ -28,6 +28,8 @@ spec:
                 secretKeyRef:
                   name: agent-secrets
                   key: GROQ_API_KEY
+            - name: OPA_URL
+              value: "http://opa.warden-system.svc.cluster.local:8181/v1/data/warden/remediation/decision"
           readinessProbe:
             httpGet:
               path: /healthz
