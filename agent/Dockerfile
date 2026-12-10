@@ -14,7 +14,7 @@ WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
 
-COPY agent/main.py agent/graph.py agent/schemas.py agent/prompts.py agent/tools.py agent/entrypoint.sh ./
+COPY agent/main.py agent/graph.py agent/schemas.py agent/tools.py agent/entrypoint.sh ./
 COPY agent/rag/ ./rag/
 COPY policies/client.py ./policies/client.py
 
