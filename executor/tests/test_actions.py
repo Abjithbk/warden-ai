@@ -1,10 +1,11 @@
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
 from kubernetes.client.exceptions import ApiException
 
 from actions import execute
-from schemas import ActionRequest, ErrorReason
+from schemas import ActionRequest, ErrorReason, Snapshot
 
 
 def make_req(action, kind="Deployment", name="checkoutservice", params=None):
@@ -37,6 +38,21 @@ def core():
         factory.return_value = api
         api.delete_namespaced_pod.return_value.metadata.resource_version = "3000"
         yield api
+
+
+@pytest.fixture(autouse=True)
+def snap():
+    with patch("actions.take_snapshot") as mock:
+        mock.return_value = Snapshot(
+            namespace="warden-demo",
+            name="checkoutservice",
+            replicas=1,
+            template={"metadata": {}},
+            generation=17,
+            resource_version="900",
+            taken_at=datetime.now(timezone.utc),
+        )
+        yield mock
 
 
 def test_restart_dry_run_sends_dry_run_all(apps):
@@ -100,3 +116,25 @@ def test_api_errors_mapped_to_reason(apps, status, reason):
 def test_timestamps_recorded(apps):
     result = execute(make_req("restart_deployment"), dry_run=True)
     assert result.finished_at >= result.started_at
+
+
+def test_real_deployment_action_takes_snapshot(apps, snap):
+    result = execute(make_req("restart_deployment"), dry_run=False)
+
+    snap.assert_called_once_with("warden-demo", "checkoutservice")
+    assert result.snapshot is not None
+    assert result.snapshot.generation == 17
+
+
+def test_dry_run_skips_snapshot(apps, snap):
+    result = execute(make_req("restart_deployment"), dry_run=True)
+
+    snap.assert_not_called()
+    assert result.snapshot is None
+
+
+def test_delete_pod_skips_snapshot(core, snap):
+    result = execute(make_req("delete_pod", kind="Pod", name="frontend-abc"), dry_run=False)
+
+    snap.assert_not_called()
+    assert result.snapshot is None

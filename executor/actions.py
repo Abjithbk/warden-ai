@@ -4,14 +4,8 @@ from datetime import datetime, timezone
 from kubernetes.client.exceptions import ApiException
 
 from k8s_client import apps_v1, core_v1
-from schemas import ActionRequest, ActionResult, ActionType, ErrorReason
-
-ERROR_MAP = {
-    404: ErrorReason.NOT_FOUND,
-    403: ErrorReason.FORBIDDEN,
-    409: ErrorReason.CONFLICT,
-    422: ErrorReason.INVALID,
-}
+from schemas import ActionRequest, ActionResult, ActionType, error_reason_for
+from snapshot import take_snapshot
 
 
 @dataclass
@@ -93,7 +87,10 @@ HANDLERS = {
 
 def execute(req: ActionRequest, dry_run: bool = True) -> ActionResult:
     started_at = _now()
+    snapshot = None
     try:
+        if not dry_run and req.target.kind == "Deployment":
+            snapshot = take_snapshot(req.target.namespace, req.target.name)
         outcome = HANDLERS[req.action](req, dry_run)
     except ApiException as e:
         return ActionResult(
@@ -104,7 +101,8 @@ def execute(req: ActionRequest, dry_run: bool = True) -> ActionResult:
             message=f"API error {e.status}: {e.reason}",
             started_at=started_at,
             finished_at=_now(),
-            error_reason=ERROR_MAP.get(e.status, ErrorReason.API_ERROR),
+            error_reason=error_reason_for(e.status),
+            snapshot=snapshot,
         )
 
     message = f"[dry-run] would have {outcome.message}" if dry_run else outcome.message
@@ -118,4 +116,5 @@ def execute(req: ActionRequest, dry_run: bool = True) -> ActionResult:
         finished_at=_now(),
         generation=outcome.generation,
         resource_version=outcome.resource_version,
+        snapshot=snapshot,
     )

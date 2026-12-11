@@ -1,6 +1,7 @@
+from datetime import datetime
 from enum import Enum
 from typing import Any, Literal
-from datetime import datetime
+
 from pydantic import BaseModel, Field, model_validator
 
 ALLOWED_NAMESPACES = {"warden-demo"}
@@ -11,12 +12,26 @@ class ActionType(str, Enum):
     SCALE_DEPLOYMENT = "scale_deployment"
     DELETE_POD = "delete_pod"
 
-class ErrorReason(str,Enum):
+
+class ErrorReason(str, Enum):
     NOT_FOUND = "not_found"
     FORBIDDEN = "forbidden"
     CONFLICT = "conflict"
     INVALID = "invalid"
     API_ERROR = "api_error"
+
+
+_ERROR_MAP = {
+    404: ErrorReason.NOT_FOUND,
+    403: ErrorReason.FORBIDDEN,
+    409: ErrorReason.CONFLICT,
+    422: ErrorReason.INVALID,
+}
+
+
+def error_reason_for(status: int | None) -> ErrorReason:
+    return _ERROR_MAP.get(status, ErrorReason.API_ERROR)
+
 
 EXPECTED_KIND = {
     ActionType.RESTART_DEPLOYMENT: "Deployment",
@@ -56,6 +71,16 @@ class ActionRequest(BaseModel):
         return self
 
 
+class Snapshot(BaseModel):
+    namespace: str
+    name: str
+    replicas: int
+    template: dict[str, Any]
+    generation: int
+    resource_version: str
+    taken_at: datetime
+
+
 class ActionResult(BaseModel):
     action: ActionType
     target: Target
@@ -66,4 +91,12 @@ class ActionResult(BaseModel):
     finished_at: datetime
     generation: int | None = None
     resource_version: str | None = None
+    error_reason: ErrorReason | None = None
+    snapshot: Snapshot | None = None
+
+
+class RestoreResult(BaseModel):
+    success: bool
+    message: str
+    generation: int | None = None
     error_reason: ErrorReason | None = None
