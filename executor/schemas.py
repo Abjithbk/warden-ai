@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import Any, Literal
-
+from datetime import datetime
 from pydantic import BaseModel, Field, model_validator
 
 ALLOWED_NAMESPACES = {"warden-demo"}
@@ -11,6 +11,12 @@ class ActionType(str, Enum):
     SCALE_DEPLOYMENT = "scale_deployment"
     DELETE_POD = "delete_pod"
 
+class ErrorReason(str,Enum):
+    NOT_FOUND = "not_found"
+    FORBIDDEN = "forbidden"
+    CONFLICT = "conflict"
+    INVALID = "invalid"
+    API_ERROR = "api_error"
 
 EXPECTED_KIND = {
     ActionType.RESTART_DEPLOYMENT: "Deployment",
@@ -56,3 +62,8 @@ class ActionResult(BaseModel):
     dry_run: bool
     success: bool
     message: str
+    started_at: datetime
+    finished_at: datetime
+    generation: int | None = None
+    resource_version: str | None = None
+    error_reason: ErrorReason | None = None
