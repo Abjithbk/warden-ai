@@ -20,6 +20,9 @@ spec:
         - name: executor
           image: warden-executor:dev
           imagePullPolicy: IfNotPresent
+          env:
+            - name: PROMETHEUS_URL
+              value: http://prometheus-operated.monitoring.svc:9090          
           resources:
             requests:
               cpu: 50m
