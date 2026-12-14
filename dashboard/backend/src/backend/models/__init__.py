@@ -20,6 +20,7 @@ from backend.models.incident import (
     PolicyCheck,
     RemediationAction,
 )
+from backend.models.slack_config import SlackConfig
 
 __all__ = [
     "ActionStatus",
@@ -35,5 +36,6 @@ __all__ = [
     "PolicyCheck",
     "PolicyVerdict",
     "RemediationAction",
+    "SlackConfig",
     "TimestampMixin",
 ]

@@ -25,3 +25,11 @@ class SlackNotifyOut(BaseModel):
     channel: str
     ts: str
     already_sent: bool
+
+class SlackConnectIn(BaseModel):
+    webhook_url: str
+
+
+class SlackConnectOut(BaseModel):
+    connected: bool
+    error: str | None = None

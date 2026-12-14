@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     slack_bot_token: str = ""  # xoxb-...  (scope: chat:write)
     slack_channel_id: str = ""  # e.g. C0123ABCDEF (invite the bot to it first)
     slack_api_base_url: str = "https://slack.com/api"
+    slack_config_encryption_key: str = ""
     # Used for the "Open in Warden" link inside Slack messages.
     dashboard_base_url: str = "http://localhost:5173"
     # --- Rate limiting ---

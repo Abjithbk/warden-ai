@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from backend.api.v1 import audit, health, incidents, overview, slack,internal
+from backend.api.v1 import audit, health, incidents, overview, slack,internal,settings
 from backend.config import get_settings
 
 api_router = APIRouter()
@@ -16,5 +16,5 @@ v1.include_router(slack.router)
 v1.include_router(audit.router)
 v1.include_router(slack.webhook_router)
 v1.include_router(internal.router)
-
+v1.include_router(settings.router)
 api_router.include_router(v1)
