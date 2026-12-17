@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from kubernetes import client
 from kubernetes.client.exceptions import ApiException
-
+from policy import PolicyDecision, PolicyError
 from rollback_manager import (
     ExecutionState,
     ServiceResolutionError,
@@ -75,7 +75,10 @@ CONFLICT = RestoreResult(
 ROLLOUT_OK = (Health.HEALTHY, "rollout complete")
 
 
-def run(execute_result, verification=None, restore=RESTORED, rollout=ROLLOUT_OK, **kwargs):
+ALLOW_LOW = PolicyDecision(allow=True, risk="low")
+
+
+def run(execute_result, verification=None, restore=RESTORED, rollout=ROLLOUT_OK, req=None, **kwargs):
     def fake(value):
         if isinstance(value, Exception):
             return MagicMock(side_effect=value)
@@ -87,9 +90,10 @@ def run(execute_result, verification=None, restore=RESTORED, rollout=ROLLOUT_OK,
         restore=fake(restore),
         rollout=fake(rollout),
     )
-    kwargs.setdefault("resolve_fn", lambda req: req.target.name)
+    kwargs.setdefault("resolve_fn", lambda r: r.target.name)
+    kwargs.setdefault("policy_fn", lambda r: ALLOW_LOW)
     outcome = run_remediation(
-        make_req(),
+        req or make_req(),
         execute_fn=mocks.execute,
         verify_fn=mocks.verify,
         restore_fn=mocks.restore,
@@ -162,6 +166,7 @@ def test_events_follow_rollback_path():
 
     assert [e.state for e in outcome.events] == [
         ExecutionState.RUNNING,
+        ExecutionState.RUNNING,
         ExecutionState.VERIFYING,
         ExecutionState.ROLLING_BACK,
         ExecutionState.ROLLED_BACK,
@@ -174,7 +179,7 @@ def test_on_state_callback_receives_every_event():
     outcome, _ = run(make_result(), verdict(Verdict.RESOLVED), on_state=seen.append)
 
     assert [e.state for e in seen] == [e.state for e in outcome.events]
-    assert len(seen) == 3
+    assert len(seen) == 4
 
 
 def test_failing_callback_does_not_break_remediation():
@@ -232,3 +237,40 @@ def test_resolve_service_pod_not_found():
         factory.return_value.read_namespaced_pod.side_effect = ApiException(status=404)
         with pytest.raises(ServiceResolutionError, match="404"):
             resolve_service(make_req("delete_pod", kind="Pod", name="gone"))
+def test_policy_denial_blocks_execution():
+    deny = PolicyDecision(allow=False, risk="high", reasons=["namespace 'x' is protected"])
+    outcome, m = run(make_result(), policy_fn=lambda r: deny)
+
+    assert outcome.state == ExecutionState.FAILED
+    assert "blocked by policy" in outcome.events[-1].message
+    assert "protected" in outcome.events[-1].message
+    m.execute.assert_not_called()
+
+
+def test_policy_error_blocks_execution_fail_closed():
+    def broken(r):
+        raise PolicyError("policy engine unreachable")
+
+    outcome, m = run(make_result(), policy_fn=broken)
+
+    assert outcome.state == ExecutionState.FAILED
+    assert "not executing" in outcome.events[-1].message
+    m.execute.assert_not_called()
+
+
+def test_high_risk_action_labelled_low_is_blocked():
+    high = PolicyDecision(allow=True, risk="high")
+    outcome, m = run(make_result(), policy_fn=lambda r: high)
+
+    assert outcome.state == ExecutionState.FAILED
+    assert "skipped approval" in outcome.events[-1].message
+    m.execute.assert_not_called()
+
+
+def test_high_risk_action_marked_high_is_executed():
+    high = PolicyDecision(allow=True, risk="high")
+    req = make_req().model_copy(update={"risk": "high"})
+    outcome, m = run(make_result(), verdict(Verdict.RESOLVED), req=req, policy_fn=lambda r: high)
+
+    assert outcome.state == ExecutionState.RESOLVED
+    m.execute.assert_called_once()

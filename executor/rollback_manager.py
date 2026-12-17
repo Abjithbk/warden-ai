@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from actions import execute
 from k8s_client import core_v1
+from policy import PolicyDecision, PolicyError, check_policy
 from schemas import ActionRequest, ActionResult, RestoreResult, Snapshot
 from snapshot import restore_snapshot
 from verifier import (
@@ -183,13 +184,32 @@ def run_remediation(
     restore_fn: Callable[..., RestoreResult] = restore_snapshot,
     rollout_fn: Callable[[str, str], tuple[Health, str]] = wait_for_rollout,
     resolve_fn: Callable[[ActionRequest], str] = resolve_service,
+    policy_fn: Callable[[ActionRequest], PolicyDecision] = check_policy,
 ) -> ExecutionOutcome:
     rec = _Recorder(on_state)
     result: ActionResult | None = None
     applied = False
 
     try:
-        rec.emit(ExecutionState.RUNNING, f"executing {req.action.value} on {req.target.name}")
+        rec.emit(ExecutionState.RUNNING, f"checking policy for {req.action.value} on {req.target.name}")
+        try:
+            decision = policy_fn(req)
+        except PolicyError as e:
+            return rec.finish(ExecutionState.FAILED, f"policy check failed, not executing: {e}")
+
+        if not decision.allow:
+            reasons = "; ".join(decision.reasons) or "denied"
+            return rec.finish(ExecutionState.FAILED, f"blocked by policy: {reasons}")
+        if decision.risk == "high" and req.risk != "high":
+            return rec.finish(
+                ExecutionState.FAILED,
+                "blocked by policy: action is high risk but the job is not marked high risk, "
+                "so it skipped approval",
+            )
+        rec.emit(
+            ExecutionState.RUNNING,
+            f"policy allowed (risk {decision.risk}), executing {req.action.value} on {req.target.name}",
+        )
 
         try:
             service = resolve_fn(req)

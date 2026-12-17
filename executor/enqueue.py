@@ -14,6 +14,7 @@ def main() -> None:
     parser.add_argument("name")
     parser.add_argument("--replicas", type=int)
     parser.add_argument("--key", help="idempotency key (default: random)")
+    parser.add_argument("--risk", choices=["low", "high"], default="low")
     args = parser.parse_args()
 
     action = ActionType(args.action)
@@ -22,7 +23,7 @@ def main() -> None:
         action=action,
         target={"namespace": "warden-demo", "kind": EXPECTED_KIND[action], "name": args.name},
         params={"replicas": args.replicas} if args.replicas is not None else {},
-        risk="low",
+        risk=args.risk,
         idempotency_key=args.key or f"manual-{uuid.uuid4().hex[:8]}",
     )
     with sessionmaker(make_engine())() as session:
