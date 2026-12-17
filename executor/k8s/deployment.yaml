@@ -22,7 +22,12 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: PROMETHEUS_URL
-              value: http://prometheus-operated.monitoring.svc:9090          
+              value: http://prometheus-operated.monitoring.svc:9090
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: warden-executor-db
+                  key: DATABASE_URL
           resources:
             requests:
               cpu: 50m

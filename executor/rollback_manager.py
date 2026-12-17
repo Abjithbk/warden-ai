@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from actions import execute
 from k8s_client import core_v1
-from schemas import ActionRequest, ActionResult, RestoreResult
+from schemas import ActionRequest, ActionResult, RestoreResult, Snapshot
 from snapshot import restore_snapshot
 from verifier import (
     Health,
@@ -48,6 +48,7 @@ class StateEvent(BaseModel):
     state: ExecutionState
     message: str
     at: datetime
+    data: dict[str, Any] = Field(default_factory=dict)
 
 
 class ExecutionOutcome(BaseModel):
@@ -85,6 +86,94 @@ def resolve_service(req: ActionRequest) -> str:
     return app
 
 
+class _Recorder:
+    """Collects state events and forwards each one to the audit callback."""
+
+    def __init__(self, on_state: Callable[[StateEvent], None] | None):
+        self.on_state = on_state
+        self.events: list[StateEvent] = []
+
+    def emit(self, state: ExecutionState, message: str, data: dict[str, Any] | None = None) -> None:
+        event = StateEvent(
+            state=state, message=message, at=datetime.now(timezone.utc), data=data or {}
+        )
+        self.events.append(event)
+        if self.on_state is not None:
+            try:
+                self.on_state(event)
+            except Exception:
+                # An audit failure must never stop remediation or rollback midway.
+                logger.exception("on_state callback failed for state %s", state.value)
+
+    def finish(self, state: ExecutionState, message: str, **parts: Any) -> ExecutionOutcome:
+        self.emit(state, message)
+        return ExecutionOutcome(state=state, events=self.events, **parts)
+
+
+def _verify_and_decide(
+    rec: _Recorder,
+    *,
+    req: ActionRequest,
+    service: str,
+    snapshot: Snapshot | None,
+    generation: int | None,
+    action_result: ActionResult | None,
+    verify_fn: Callable[[str, str], VerificationResult],
+    restore_fn: Callable[..., RestoreResult],
+    rollout_fn: Callable[[str, str], tuple[Health, str]],
+) -> ExecutionOutcome:
+    rec.emit(
+        ExecutionState.VERIFYING,
+        f"verifying service '{service}'",
+        {
+            "generation": generation,
+            "snapshot": snapshot.model_dump(mode="json") if snapshot else None,
+        },
+    )
+    verification = verify_fn(req.target.namespace, service)
+    parts: dict[str, Any] = {"action_result": action_result, "verification": verification}
+
+    if verification.verdict == Verdict.RESOLVED:
+        return rec.finish(ExecutionState.RESOLVED, verification.message, **parts)
+
+    if verification.verdict == Verdict.UNKNOWN:
+        return rec.finish(
+            ExecutionState.NEEDS_HUMAN,
+            f"could not verify the fix, not rolling back: {verification.message}",
+            **parts,
+        )
+
+    # UNRESOLVED: fix did not work
+    if snapshot is None or generation is None:
+        return rec.finish(
+            ExecutionState.NEEDS_HUMAN,
+            f"fix did not work and this action has nothing to restore: {verification.message}",
+            **parts,
+        )
+
+    rec.emit(ExecutionState.ROLLING_BACK, verification.message)
+    restore = restore_fn(snapshot, expected_generation=generation)
+    parts["restore"] = restore
+    if not restore.success:
+        return rec.finish(
+            ExecutionState.ROLLBACK_FAILED, f"rollback failed: {restore.message}", **parts
+        )
+
+    health, rollout_message = rollout_fn(req.target.namespace, snapshot.name)
+    if health != Health.HEALTHY:
+        return rec.finish(
+            ExecutionState.ROLLBACK_FAILED,
+            f"snapshot restored but rollout is not healthy: {rollout_message}",
+            **parts,
+        )
+
+    return rec.finish(
+        ExecutionState.ROLLED_BACK,
+        "fix did not work, snapshot restored, incident still open",
+        **parts,
+    )
+
+
 def run_remediation(
     req: ActionRequest,
     *,
@@ -95,99 +184,70 @@ def run_remediation(
     rollout_fn: Callable[[str, str], tuple[Health, str]] = wait_for_rollout,
     resolve_fn: Callable[[ActionRequest], str] = resolve_service,
 ) -> ExecutionOutcome:
-    events: list[StateEvent] = []
-
-    def emit(state: ExecutionState, message: str) -> None:
-        event = StateEvent(state=state, message=message, at=datetime.now(timezone.utc))
-        events.append(event)
-        if on_state is not None:
-            try:
-                on_state(event)
-            except Exception:
-                # An audit failure must never stop remediation or rollback midway.
-                logger.exception("on_state callback failed for state %s", state.value)
-
-    def finish(state: ExecutionState, message: str, **parts: Any) -> ExecutionOutcome:
-        emit(state, message)
-        return ExecutionOutcome(state=state, events=events, **parts)
-
+    rec = _Recorder(on_state)
     result: ActionResult | None = None
     applied = False
 
     try:
-        emit(ExecutionState.RUNNING, f"executing {req.action.value} on {req.target.name}")
+        rec.emit(ExecutionState.RUNNING, f"executing {req.action.value} on {req.target.name}")
 
         try:
             service = resolve_fn(req)
         except ServiceResolutionError as e:
-            return finish(ExecutionState.FAILED, str(e))
+            return rec.finish(ExecutionState.FAILED, str(e))
 
         result = execute_fn(req, dry_run=False)
         if not result.success:
-            return finish(
+            return rec.finish(
                 ExecutionState.FAILED, f"action failed: {result.message}", action_result=result
             )
         applied = True
 
-        emit(ExecutionState.VERIFYING, f"verifying service '{service}'")
-        verification = verify_fn(req.target.namespace, service)
-
-        if verification.verdict == Verdict.RESOLVED:
-            return finish(
-                ExecutionState.RESOLVED,
-                verification.message,
-                action_result=result,
-                verification=verification,
-            )
-
-        if verification.verdict == Verdict.UNKNOWN:
-            return finish(
-                ExecutionState.NEEDS_HUMAN,
-                f"could not verify the fix, not rolling back: {verification.message}",
-                action_result=result,
-                verification=verification,
-            )
-
-        # UNRESOLVED: fix did not work
-        if result.snapshot is None or result.generation is None:
-            return finish(
-                ExecutionState.NEEDS_HUMAN,
-                f"fix did not work and this action has nothing to restore: {verification.message}",
-                action_result=result,
-                verification=verification,
-            )
-
-        emit(ExecutionState.ROLLING_BACK, verification.message)
-        restore = restore_fn(result.snapshot, expected_generation=result.generation)
-        if not restore.success:
-            return finish(
-                ExecutionState.ROLLBACK_FAILED,
-                f"rollback failed: {restore.message}",
-                action_result=result,
-                verification=verification,
-                restore=restore,
-            )
-
-        health, rollout_message = rollout_fn(req.target.namespace, result.snapshot.name)
-        if health != Health.HEALTHY:
-            return finish(
-                ExecutionState.ROLLBACK_FAILED,
-                f"snapshot restored but rollout is not healthy: {rollout_message}",
-                action_result=result,
-                verification=verification,
-                restore=restore,
-            )
-
-        return finish(
-            ExecutionState.ROLLED_BACK,
-            "fix did not work, snapshot restored, incident still open",
+        return _verify_and_decide(
+            rec,
+            req=req,
+            service=service,
+            snapshot=result.snapshot,
+            generation=result.generation,
             action_result=result,
-            verification=verification,
-            restore=restore,
+            verify_fn=verify_fn,
+            restore_fn=restore_fn,
+            rollout_fn=rollout_fn,
         )
 
     except Exception as e:
         logger.exception("unexpected error during remediation")
         # After the change was applied we cannot know the cluster state: ask a human.
         state = ExecutionState.NEEDS_HUMAN if applied else ExecutionState.FAILED
-        return finish(state, f"unexpected error: {e}", action_result=result)
+        return rec.finish(state, f"unexpected error: {e}", action_result=result)
+
+
+def resume_remediation(
+    req: ActionRequest,
+    snapshot: Snapshot,
+    generation: int,
+    *,
+    on_state: Callable[[StateEvent], None] | None = None,
+    verify_fn: Callable[[str, str], VerificationResult] = verify_deployment,
+    restore_fn: Callable[..., RestoreResult] = restore_snapshot,
+    rollout_fn: Callable[[str, str], tuple[Health, str]] = wait_for_rollout,
+    resolve_fn: Callable[[ActionRequest], str] = resolve_service,
+) -> ExecutionOutcome:
+    """Finish a job whose worker died after applying the fix: verify, roll back if needed."""
+    rec = _Recorder(on_state)
+    try:
+        service = resolve_fn(req)
+        return _verify_and_decide(
+            rec,
+            req=req,
+            service=service,
+            snapshot=snapshot,
+            generation=generation,
+            action_result=None,
+            verify_fn=verify_fn,
+            restore_fn=restore_fn,
+            rollout_fn=rollout_fn,
+        )
+    except Exception as e:
+        logger.exception("unexpected error while resuming remediation")
+        return rec.finish(ExecutionState.NEEDS_HUMAN, f"could not resume after restart: {e}")

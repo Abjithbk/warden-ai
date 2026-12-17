@@ -19,4 +19,4 @@ ENV PATH="/app/.venv/bin:$PATH"
 RUN useradd --uid 10001 --no-create-home executor
 USER 10001
 
-CMD ["sleep", "infinity"]
+CMD ["python", "worker.py"]
