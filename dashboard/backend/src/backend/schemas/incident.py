@@ -127,7 +127,11 @@ class IncidentDetailOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     resolved_at: datetime | None
-
+    alertname: str
+    summary: str | None = None
+    slo: str | None = None
+    burn: float | None = None
+    started_at: datetime | None = None
     detections: list[DetectionOut]
     agent_decisions: list[AgentDecisionOut]
     policy_checks: list[PolicyCheckOut]

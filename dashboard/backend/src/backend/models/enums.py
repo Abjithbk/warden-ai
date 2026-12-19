@@ -41,6 +41,8 @@ class ActionType(str, enum.Enum):
     rollback_deployment = "rollback_deployment"
     toggle_feature_flag = "toggle_feature_flag"
     rollout_restart = "rollout_restart"
+    escalate = "escalate"
+    no_action = "no_action"
 
 
 class ActionStatus(str, enum.Enum):

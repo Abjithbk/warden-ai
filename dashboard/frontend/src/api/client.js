@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 // Base URL points to the FastAPI backend v1 prefix
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1'
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8010/api/v1'
 
 export class ApiError extends Error {
     constructor(message, status) {

@@ -52,3 +52,8 @@ class IngestPayload(BaseModel):
     incident: IncidentIn
     diagnosis: DiagnosisIn | None = None
     policy: PolicyIn | None = None
+
+class DiagnosisEventIn(BaseModel):
+    fingerprint: str
+    diagnosis: DiagnosisIn
+    policy: PolicyIn | None = None
