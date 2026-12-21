@@ -44,6 +44,8 @@ export const ACTION_STATUS = {
 // Keys are exactly what the backend writes to audit_log_entries.action
 export const AUDIT_ACTION = {
     incident_created: { label: 'Incident created', tone: 'slate' },
+    incident_resolved: { label: 'Incident resolved', tone: 'emerald' },
+    diagnosis_recorded: { label: 'Agent diagnosed', tone: 'indigo' },
     decision_proposed: { label: 'Decision proposed', tone: 'slate' },
     policy_approved: { label: 'Policy passed', tone: 'emerald' },
     policy_denied: { label: 'Policy denied', tone: 'rose' },

@@ -4,14 +4,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 import re
 from backend.models.audit import AuditLogEntry
-from backend.models.enums import IncidentSeverity, IncidentStatus, PolicyVerdict
+from backend.models.enums import ApprovalStatus,IncidentSeverity, IncidentStatus, PolicyVerdict
 from backend.models.incident import (
     AgentDecision,
+    ApprovalRequest,
     Detection,
     Incident,
     PolicyCheck,
 )
-from backend.schemas.ingest import IngestPayload
+from backend.schemas.ingest import IngestPayload,DiagnosisIn,PolicyIn
 POD_RE = re.compile(r"Pod (\S+?)-[a-z0-9]{8,10}-[a-z0-9]{5}\b")
 DEFAULT_NAMESPACE = "warden-demo"
 
@@ -35,6 +36,7 @@ VERDICT_MAP = {
     "approved": PolicyVerdict.approved,
     "needs_approval": PolicyVerdict.needs_approval,
     "denied": PolicyVerdict.denied,
+    "auto_executable": PolicyVerdict.approved,
 }
 
 
@@ -74,7 +76,7 @@ def ingest(db: Session, payload: IngestPayload) -> Incident:
                 incident_id=inc.id,
                 actor="alert-receiver",
                 action="incident_created",
-                detail={"fingerprint": i.fingerprint},
+                detail={"fingerprint": i.fingerprint,"service":inc.service},
             )
         )
     else:
@@ -166,7 +168,7 @@ def ingest_alert(db: Session, e) -> Incident:
         db.flush()
         db.add(AuditLogEntry(incident_id=inc.id, actor="alert-receiver",
                              action="incident_created",
-                             detail={"fingerprint": e.fingerprint}))
+                             detail={"fingerprint": e.fingerprint,"service":inc.service}))
     else:
         inc.severity = severity
         if resolved:
@@ -181,6 +183,74 @@ def ingest_alert(db: Session, e) -> Incident:
 
     db.add(Detection(incident_id=inc.id, source="alertmanager", signal=e.alertname,
                      raw_payload=e.model_dump(mode="json")))
+    db.commit()
+    db.refresh(inc)
+    return inc
+
+
+
+def record_diagnosis(
+    db: Session, fingerprint: str, d: DiagnosisIn, p: PolicyIn | None
+) -> Incident:
+    inc = db.scalar(select(Incident).where(Incident.fingerprint == fingerprint))
+    if inc is None:
+        raise ValueError(f"Unknown fingerprint: {fingerprint!r}")
+
+    dec = AgentDecision(
+        incident_id=inc.id,
+        proposed_action=d.action,
+        target=d.target,
+        namespace=d.namespace,
+        reason=d.reason,
+        risk=d.risk,
+        confidence=d.confidence or 0.0,
+        reasoning_trace=[{"step": "diagnosis", "output": d.reason or ""}],
+    )
+    db.add(dec)
+    db.flush()
+
+    if p:
+        allowed = bool(p.allowed)
+        check = PolicyCheck(
+            incident_id=inc.id,
+            agent_decision_id=dec.id,
+            verdict=PolicyVerdict.approved if allowed else PolicyVerdict.denied,
+            reason="; ".join(p.policy_reasons)
+            or (
+                "Allowed by policy, human approval required"
+                if allowed and p.policy_status.lower() == "needs_approval"
+                else "Allowed by policy"
+                if allowed
+                else "Denied by policy"
+            ),
+            policy_name="opa",
+        )
+        db.add(check)
+        db.flush()
+        if allowed and p.policy_status.lower() == "needs_approval":
+            inc.status = IncidentStatus.awaiting_approval
+            pending = db.scalar(
+                select(ApprovalRequest).where(
+                    ApprovalRequest.incident_id == inc.id,
+                    ApprovalRequest.status == ApprovalStatus.pending,
+                )
+            )
+            if pending is None:
+                db.add(
+                    ApprovalRequest(
+                        incident_id=inc.id,
+                        policy_check_id=check.id,
+                        status=ApprovalStatus.pending,
+                    )
+                )
+    db.add(
+        AuditLogEntry(
+            incident_id=inc.id,
+            actor="agent",
+            action="diagnosis_recorded",
+            detail={"action": d.action.value, "target": d.target},
+        )
+    )
     db.commit()
     db.refresh(inc)
     return inc

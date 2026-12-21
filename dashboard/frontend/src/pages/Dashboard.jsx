@@ -72,7 +72,7 @@ function Dashboard() {
             <StatCard
               value={show(s?.auto_resolved_today)}
               label="Resolved today"
-              subtext="Auto and approved"
+              subtext="Incidents closed"
               accentColor="green"
               subtextColor="green"
             />

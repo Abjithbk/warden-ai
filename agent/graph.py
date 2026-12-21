@@ -219,6 +219,8 @@ def policy_check(state: AgentState) -> AgentState:
         extra["current_replicas"] = diag["current_replicas"]
     if diag.get("desired_replicas") is not None:
         extra["desired_replicas"] = diag["desired_replicas"]
+    if diag.get("confidence") is not None:
+        extra["confidence"] = diag["confidence"]
 
     # Fetch current replicas for scale actions if not already in diagnosis
     if opa_action == "scale" and "current_replicas" not in extra:
