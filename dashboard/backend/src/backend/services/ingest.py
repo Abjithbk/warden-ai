@@ -172,8 +172,10 @@ def ingest_alert(db: Session, e) -> Incident:
     else:
         inc.severity = severity
         if resolved:
-            inc.status = IncidentStatus.resolved
-            inc.resolved_at = e.resolved_at or datetime.now(timezone.utc)
+            # while the executor is working, it decides when the incident is resolved
+            if inc.status != IncidentStatus.remediating:
+                inc.status = IncidentStatus.resolved
+                inc.resolved_at = e.resolved_at or datetime.now(timezone.utc)
         elif inc.status == IncidentStatus.resolved:   # re-fired after resolve
             inc.status = IncidentStatus.active
             inc.resolved_at = None
