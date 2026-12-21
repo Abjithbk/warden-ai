@@ -19,6 +19,7 @@ from backend.models import (
     PolicyVerdict,
     RemediationAction,
 )
+from backend.services import executor_queue
 from backend.services._common import (
     commit_or_rollback,
     get_incident_or_404,
@@ -44,20 +45,37 @@ def _audit(db: Session, incident_id: int, actor: str, action: str, detail: dict)
     db.add(AuditLogEntry(incident_id=incident_id, actor=actor, action=action, detail=detail))
 
 
-def _run_stub_execution(db, incident, approval, decision) -> RemediationAction:
-    """STUB for the M7 executor. Replace the body only; callers stay the same.
-    The real flow should leave the incident `remediating` and let the rollback
-    monitor mark it `resolved` after verification."""
-    now = datetime.now(UTC)
+def _build_job(incident: Incident, approval: ApprovalRequest, decision) -> dict:
+    """Validate that the executor can run this decision. Raises before anything changes."""
+    try:
+        return executor_queue.build_job(
+            incident_id=incident.id,
+            action_type=decision.proposed_action,
+            target=decision.target,
+            namespace=decision.namespace or incident.namespace,
+            key=executor_queue.idempotency_key(approval.id),
+            replicas=executor_queue.replicas_from(decision),
+            confidence=decision.confidence,
+        )
+    except executor_queue.NotExecutableError as exc:
+        raise ConflictError(str(exc)) from exc
+
+
+def _queue_execution(db, incident, approval, decision, job) -> RemediationAction:
+    """Hand the approved action to the executor. It runs it, verifies and rolls back if needed;
+    executor_queue.sync_executions copies the result back onto this row and the incident."""
+    executor_queue.enqueue_job(db, job)
     action = RemediationAction(
         incident_id=incident.id,
         approval_request_id=approval.id,
         action_type=decision.proposed_action,
         target=decision.target,
-        status=ActionStatus.succeeded,
-        result={"message": "stub executor: action simulated successfully"},
-        started_at=now,
-        completed_at=now,
+        status=ActionStatus.in_progress,
+        result={
+            "execution_key": job["idempotency_key"],
+            "message": "queued for the executor",
+        },
+        started_at=datetime.now(UTC),
     )
     db.add(action)
     return action
@@ -74,18 +92,19 @@ def approve_incident(
     if policy.verdict != PolicyVerdict.approved:  # guardrail must never be bypassable
         raise PolicyDeniedError(f"Policy '{policy.policy_name}' denied this action")
 
+    job = _build_job(incident, approval, decision)  # fails here, before anything is changed
+
     now = datetime.now(UTC)
     approval.status = ApprovalStatus.approved
     approval.actioned_by = actioned_by
     approval.actioned_at = now
 
-    action = _run_stub_execution(db, incident, approval, decision)
-    incident.status = IncidentStatus.resolved
-    incident.resolved_at = action.completed_at
+    action = _queue_execution(db, incident, approval, decision, job)
+    incident.status = IncidentStatus.remediating
 
     _audit(db, incident_id, actioned_by, "approval_approved",
            {"approval_request_id": approval.id})
-    _audit(db, incident_id, "executor", "action_succeeded",
+    _audit(db, incident_id, "executor", "action_in_progress",
            {"action_type": action.action_type.value, "target": action.target})
 
     commit_or_rollback(db)

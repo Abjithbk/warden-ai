@@ -204,7 +204,12 @@ def record_diagnosis(
         reason=d.reason,
         risk=d.risk,
         confidence=d.confidence or 0.0,
-        reasoning_trace=[{"step": "diagnosis", "output": d.reason or ""}],
+        reasoning_trace=[{"step": "diagnosis", "output": d.reason or ""}]
+        + (
+            [{"step": "params", "desired_replicas": d.desired_replicas, "current_replicas": d.current_replicas}]
+            if d.desired_replicas is not None
+            else []
+        ),
     )
     db.add(dec)
     db.flush()

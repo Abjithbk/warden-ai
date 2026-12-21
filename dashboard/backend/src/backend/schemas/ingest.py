@@ -40,6 +40,8 @@ class DiagnosisIn(BaseModel):
     reason: str | None = None
     confidence: float | None = None
     risk: str | None = None
+    desired_replicas: int | None = None
+    current_replicas: int | None = None
 
 
 class PolicyIn(BaseModel):

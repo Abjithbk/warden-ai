@@ -104,3 +104,11 @@ def test_malformed_result_is_policy_error():
     with patch("policy.httpx.post", return_value=opa_response({"result": {"risk": "low"}})):
         with pytest.raises(PolicyError, match="malformed"):
             check_policy(make_req())
+
+def test_confidence_is_forwarded_to_policy_when_present():
+    req = make_req(params={"confidence": 0.9})
+    assert build_input(req, None)["confidence"] == 0.9
+
+
+def test_confidence_is_omitted_when_absent():
+    assert "confidence" not in build_input(make_req(), None)
