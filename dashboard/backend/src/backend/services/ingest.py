@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+import re
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-import re
+
 from backend.models.audit import AuditLogEntry
 from backend.models.enums import IncidentSeverity, IncidentStatus, PolicyVerdict
 from backend.models.incident import (
@@ -12,6 +13,7 @@ from backend.models.incident import (
     PolicyCheck,
 )
 from backend.schemas.ingest import IngestPayload
+
 POD_RE = re.compile(r"Pod (\S+?)-[a-z0-9]{8,10}-[a-z0-9]{5}\b")
 DEFAULT_NAMESPACE = "warden-demo"
 
@@ -84,7 +86,7 @@ def ingest(db: Session, payload: IngestPayload) -> Incident:
         if i.burn is not None:
             inc.burn = i.burn
         if status == IncidentStatus.resolved:
-            inc.resolved_at = i.resolved_at or datetime.now(timezone.utc)
+            inc.resolved_at = i.resolved_at or datetime.now(UTC)
         else:
             inc.resolved_at = None
 
@@ -160,7 +162,7 @@ def ingest_alert(db: Session, e) -> Incident:
             slo=e.slo,
             burn=e.burn,
             started_at=e.started_at,
-            resolved_at=(e.resolved_at or datetime.now(timezone.utc)) if resolved else None,
+            resolved_at=(e.resolved_at or datetime.now(UTC)) if resolved else None,
         )
         db.add(inc)
         db.flush()
@@ -171,7 +173,7 @@ def ingest_alert(db: Session, e) -> Incident:
         inc.severity = severity
         if resolved:
             inc.status = IncidentStatus.resolved
-            inc.resolved_at = e.resolved_at or datetime.now(timezone.utc)
+            inc.resolved_at = e.resolved_at or datetime.now(UTC)
         elif inc.status == IncidentStatus.resolved:   # re-fired after resolve
             inc.status = IncidentStatus.active
             inc.resolved_at = None

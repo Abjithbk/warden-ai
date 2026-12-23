@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from backend.api.v1 import audit, health, incidents, overview, slack,internal,settings
+from backend.api.v1 import audit, health, incidents, internal, overview, settings, slack
 from backend.config import get_settings
 
 api_router = APIRouter()

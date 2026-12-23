@@ -5,7 +5,7 @@ encrypted, and later post high-risk incident alerts to it. One-way only —
 no bot token, no buttons, no inbound webhook.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -50,7 +50,7 @@ def connect(db: Session, *, webhook_url: str) -> tuple[SlackConfig, str | None]:
     row.webhook_url_encrypted = crypto.encrypt(webhook_url)
     row.is_connected = error is None
     row.last_error = error
-    row.last_verified_at = datetime.now(timezone.utc)
+    row.last_verified_at = datetime.now(UTC)
 
     commit_or_rollback(db)
     db.refresh(row)
