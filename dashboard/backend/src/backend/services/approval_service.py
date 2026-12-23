@@ -61,26 +61,6 @@ def _build_job(incident: Incident, approval: ApprovalRequest, decision) -> dict:
         raise ConflictError(str(exc)) from exc
 
 
-def _queue_execution(db, incident, approval, decision, job) -> RemediationAction:
-    """Hand the approved action to the executor. It runs it, verifies and rolls back if needed;
-    executor_queue.sync_executions copies the result back onto this row and the incident."""
-    executor_queue.enqueue_job(db, job)
-    action = RemediationAction(
-        incident_id=incident.id,
-        approval_request_id=approval.id,
-        action_type=decision.proposed_action,
-        target=decision.target,
-        status=ActionStatus.in_progress,
-        result={
-            "execution_key": job["idempotency_key"],
-            "message": "queued for the executor",
-        },
-        started_at=datetime.now(UTC),
-    )
-    db.add(action)
-    return action
-
-
 def approve_incident(
     db: Session, incident_id: int, actioned_by: str
 ) -> tuple[Incident, ApprovalRequest, RemediationAction]:
@@ -99,7 +79,7 @@ def approve_incident(
     approval.actioned_by = actioned_by
     approval.actioned_at = now
 
-    action = _queue_execution(db, incident, approval, decision, job)
+    action = executor_queue.queue_execution(db, incident, approval, decision, job)
     incident.status = IncidentStatus.remediating
 
     _audit(db, incident_id, actioned_by, "approval_approved",

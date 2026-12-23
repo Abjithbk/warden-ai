@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 import re
 from backend.models.audit import AuditLogEntry
 from backend.models.enums import ApprovalStatus,IncidentSeverity, IncidentStatus, PolicyVerdict
+from backend.services.auto_execute import try_auto_execute
 from backend.models.incident import (
     AgentDecision,
     ApprovalRequest,
@@ -13,6 +14,7 @@ from backend.models.incident import (
     PolicyCheck,
 )
 from backend.schemas.ingest import IngestPayload,DiagnosisIn,PolicyIn
+from backend.services import executor_queue
 POD_RE = re.compile(r"Pod (\S+?)-[a-z0-9]{8,10}-[a-z0-9]{5}\b")
 DEFAULT_NAMESPACE = "warden-demo"
 
@@ -234,7 +236,26 @@ def record_diagnosis(
         )
         db.add(check)
         db.flush()
-        if allowed and p.policy_status.lower() == "needs_approval":
+        status = p.policy_status.lower()
+        runnable = d.action in executor_queue.ACTION_MAP
+        auto_done = False
+        if allowed and status == "auto_executable" and runnable:
+            auto_done, why = try_auto_execute(db, inc, dec, check, d)
+            if not auto_done:
+                db.add(
+                    AuditLogEntry(
+                        incident_id=inc.id,
+                        actor="warden:auto",
+                        action="auto_execute_skipped",
+                        detail={"reason": why},
+                    )
+                )
+        needs_human = (
+            allowed
+            and not auto_done
+            and (status == "needs_approval" or (status == "auto_executable" and runnable))
+        )
+        if needs_human:
             inc.status = IncidentStatus.awaiting_approval
             pending = db.scalar(
                 select(ApprovalRequest).where(

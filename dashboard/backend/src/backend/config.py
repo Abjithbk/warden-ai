@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     app_name: str = "Warden Dashboard API"
     environment: Literal['local','staging','production'] = 'local'
     api_v1_prefix: str = "/api/v1"
-
+    auto_execute_enabled: bool = False
+    auto_execute_max_per_hour: int = 5
     # --- CORS ---
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 

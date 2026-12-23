@@ -19,6 +19,7 @@ from backend.logging import logger
 from backend.models import (
     ActionStatus,
     AgentDecision,
+    ApprovalRequest,
     AuditLogEntry,
     Incident,
     IncidentStatus,
@@ -48,6 +49,10 @@ def idempotency_key(approval_id: int) -> str:
     return f"approval-{approval_id}"
 
 
+def auto_key(decision_id: int) -> str:
+    return f"auto-{decision_id}"
+
+
 def replicas_from(decision: AgentDecision) -> int | None:
     """Replica count the agent asked for, saved in the decision's reasoning trace."""
     for step in decision.reasoning_trace or []:
@@ -66,6 +71,7 @@ def build_job(
     key: str,
     replicas: int | None = None,
     confidence: float | None = None,
+    risk: str = "high",
 ) -> dict:
     """The JSON the executor's ActionRequest expects. Raises NotExecutableError."""
     mapping = ACTION_MAP.get(action_type)
@@ -86,7 +92,7 @@ def build_job(
         "action": action,
         "target": {"namespace": namespace, "kind": kind, "name": target},
         "params": params,
-        "risk": "high",  # a human approved it, so it counts as the approved (high) path
+        "risk": risk,  # "high" when a human approved it, "low" for an automatic low-risk run
         "idempotency_key": key,
     }
 
@@ -107,6 +113,34 @@ def enqueue_job(db: Session, job: dict) -> None:
             "action": json.dumps(job),
         },
     )
+
+
+def queue_execution(
+    db: Session,
+    incident: Incident,
+    approval: ApprovalRequest,
+    decision: AgentDecision,
+    job: dict,
+) -> RemediationAction:
+    """Put the job in the executor queue and record the action as in progress.
+
+    The executor runs it, verifies it and rolls back if needed; sync_executions copies the
+    result back onto this row and the incident. Not committed here."""
+    enqueue_job(db, job)
+    action = RemediationAction(
+        incident_id=incident.id,
+        approval_request_id=approval.id,
+        action_type=decision.proposed_action,
+        target=decision.target,
+        status=ActionStatus.in_progress,
+        result={
+            "execution_key": job["idempotency_key"],
+            "message": "queued for the executor",
+        },
+        started_at=datetime.now(UTC),
+    )
+    db.add(action)
+    return action
 
 
 def sync_executions(db: Session) -> int:
