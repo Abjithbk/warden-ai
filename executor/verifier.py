@@ -63,13 +63,28 @@ def _query(promql: str) -> list[dict]:
     return body["data"]["result"]
 
 
+def _alert_query(service: str) -> str:
+    """Active Warden alerts for a service.
+
+    Burn-rate alerts carry service="<name>". Kubernetes alerts (crash loop, not ready, deployment
+    unavailable) come from kube-state-metrics, so their `service` label is the metrics target and
+    only `deployment` or `pod` name the app. Match all three, or those alerts would be missed.
+    """
+    selectors = (
+        f'service="{service}"',
+        f'deployment="{service}"',
+        f'pod=~"{service}-[a-z0-9]+-[a-z0-9]+"',
+    )
+    return " or ".join(f'ALERTS{{alertname=~"Warden.*",{sel}}}' for sel in selectors)
+
+
 def check_health(service: str) -> tuple[Health, str]:
     traffic_query = TRAFFIC_QUERIES.get(service)
     if traffic_query is None:
         return Health.UNKNOWN, f"no SLI defined for service '{service}'"
 
     try:
-        alerts = _query(f'ALERTS{{alertname=~"Warden.*",service="{service}"}}')
+        alerts = _query(_alert_query(service))
         traffic = _query(traffic_query)
     except PrometheusError as e:
         return Health.UNKNOWN, f"prometheus unreachable: {e}"

@@ -114,6 +114,16 @@ def test_alert_query_scoped_to_warden_alerts_and_service():
     assert 'service="checkoutservice"' in alert_query
 
 
+def test_alert_query_also_matches_kubernetes_alerts_by_deployment_and_pod():
+    with patch("verifier._query", side_effect=fake_query()) as query:
+        check_health("checkoutservice")
+    alert_query = query.call_args_list[0].args[0]
+    # kube-state-metrics alerts have service="prometheus-kube-state-metrics", so match by app name
+    assert 'deployment="checkoutservice"' in alert_query
+    assert 'pod=~"checkoutservice-[a-z0-9]+-[a-z0-9]+"' in alert_query
+    assert alert_query.startswith("ALERTS")
+
+
 # ---- _query ----
 
 
