@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 import re
 from backend.models.audit import AuditLogEntry
 from backend.models.enums import ApprovalStatus,IncidentSeverity, IncidentStatus, PolicyVerdict
+from backend.services.auto_execute import try_auto_execute
 from backend.models.incident import (
     AgentDecision,
     ApprovalRequest,
@@ -13,6 +14,7 @@ from backend.models.incident import (
     PolicyCheck,
 )
 from backend.schemas.ingest import IngestPayload,DiagnosisIn,PolicyIn
+from backend.services import executor_queue
 POD_RE = re.compile(r"Pod (\S+?)-[a-z0-9]{8,10}-[a-z0-9]{5}\b")
 DEFAULT_NAMESPACE = "warden-demo"
 
@@ -172,8 +174,10 @@ def ingest_alert(db: Session, e) -> Incident:
     else:
         inc.severity = severity
         if resolved:
-            inc.status = IncidentStatus.resolved
-            inc.resolved_at = e.resolved_at or datetime.now(timezone.utc)
+            # while the executor is working, it decides when the incident is resolved
+            if inc.status != IncidentStatus.remediating:
+                inc.status = IncidentStatus.resolved
+                inc.resolved_at = e.resolved_at or datetime.now(timezone.utc)
         elif inc.status == IncidentStatus.resolved:   # re-fired after resolve
             inc.status = IncidentStatus.active
             inc.resolved_at = None
@@ -204,7 +208,12 @@ def record_diagnosis(
         reason=d.reason,
         risk=d.risk,
         confidence=d.confidence or 0.0,
-        reasoning_trace=[{"step": "diagnosis", "output": d.reason or ""}],
+        reasoning_trace=[{"step": "diagnosis", "output": d.reason or ""}]
+        + (
+            [{"step": "params", "desired_replicas": d.desired_replicas, "current_replicas": d.current_replicas}]
+            if d.desired_replicas is not None
+            else []
+        ),
     )
     db.add(dec)
     db.flush()
@@ -227,7 +236,26 @@ def record_diagnosis(
         )
         db.add(check)
         db.flush()
-        if allowed and p.policy_status.lower() == "needs_approval":
+        status = p.policy_status.lower()
+        runnable = d.action in executor_queue.ACTION_MAP
+        auto_done = False
+        if allowed and status == "auto_executable" and runnable:
+            auto_done, why = try_auto_execute(db, inc, dec, check, d)
+            if not auto_done:
+                db.add(
+                    AuditLogEntry(
+                        incident_id=inc.id,
+                        actor="warden:auto",
+                        action="auto_execute_skipped",
+                        detail={"reason": why},
+                    )
+                )
+        needs_human = (
+            allowed
+            and not auto_done
+            and (status == "needs_approval" or (status == "auto_executable" and runnable))
+        )
+        if needs_human:
             inc.status = IncidentStatus.awaiting_approval
             pending = db.scalar(
                 select(ApprovalRequest).where(

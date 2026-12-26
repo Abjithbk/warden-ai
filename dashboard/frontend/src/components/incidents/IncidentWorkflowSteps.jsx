@@ -69,6 +69,8 @@ const IncidentWorkflowSteps = ({
   const sentToSlack = Boolean(approval?.slack_message_ts);
   const policyDenied = policy?.verdict === 'denied';
   const executed = action?.status === 'succeeded';
+  const actionBlocksResolved = Boolean(action) && action.status !== 'succeeded';
+  const showResolved = incident.status === 'resolved' && !actionBlocksResolved;
   const canDecide = approvalState === 'awaiting' && !policyDenied;
 
   return (
@@ -345,24 +347,30 @@ const IncidentWorkflowSteps = ({
       <div className={card}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            {incident.status === 'resolved' ? (
+            {showResolved ? (
               <Activity className="h-4 w-4 text-emerald-400" />
             ) : (
               <CircleDot className="h-4 w-4 text-slate-500" />
             )}
             <h4
-              className={`text-xs font-bold uppercase tracking-wider ${incident.status === 'resolved' ? 'text-slate-200' : 'text-slate-400'}`}
+              className={`text-xs font-bold uppercase tracking-wider ${showResolved ? 'text-slate-200' : 'text-slate-400'}`}
             >
               STEP 6: OBSERVE
             </h4>
           </div>
-          <TimeOrPending iso={incident.resolved_at} />
+          <TimeOrPending iso={showResolved?incident.resolved_at: null} />
         </div>
         <p className="mt-3 text-sm">
-          {incident.status === 'resolved' ? (
+          {showResolved ? (
             <span className="font-medium text-emerald-400">Incident resolved.</span>
           ) : incident.status === 'rejected' ? (
             <span className="text-slate-400">Action rejected, no remediation was run.</span>
+          ) : action?.status === 'failed' ? (
+            <span className="font-medium text-amber-400">
+              The fix failed. A human needs to take over.
+            </span>
+          ) : action ? (
+            <span className="text-slate-400">Waiting for the executor to verify the fix.</span>
           ) : (
             <span className="text-slate-400">Waiting for remediation to complete.</span>
           )}

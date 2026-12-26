@@ -36,6 +36,8 @@ def build_input(req: ActionRequest, current_replicas: int | None) -> dict:
     if req.action == ActionType.SCALE_DEPLOYMENT:
         payload["desired_replicas"] = req.params["replicas"]
         payload["current_replicas"] = current_replicas
+    if "confidence" in req.params:
+        payload["confidence"] = req.params["confidence"]
     return payload
 
 

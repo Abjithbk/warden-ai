@@ -120,3 +120,13 @@ test_deny_scale_missing_current_replicas if {
 test_empty_allowlist_denies_everything if {
 	not allow with input as restart_in("warden-demo", 0.9) with data.allowed_namespaces as [] with data.protected_namespaces as []
 }
+
+test_delete_pod_confident_is_low_risk if {
+	d := decision with input as {"action": "delete_pod", "namespace": "warden-demo", "target": "checkoutservice-abc", "confidence": 0.9} with data.protected_namespaces as fixtures.protected_namespaces with data.allowed_namespaces as fixtures.allowed_namespaces with data.min_replicas as fixtures.min_replicas with data.default_min_replicas as fixtures.default_min_replicas with data.max_replicas as fixtures.max_replicas with data.default_max_replicas as fixtures.default_max_replicas with data.max_scale_step as fixtures.max_scale_step with data.min_confidence as fixtures.min_confidence
+	d.allow
+	d.risk == "low"
+}
+
+test_delete_pod_in_protected_namespace_denied if {
+	not allow with input as {"action": "delete_pod", "namespace": "warden-system", "target": "opa-x", "confidence": 0.9} with data.protected_namespaces as fixtures.protected_namespaces with data.allowed_namespaces as fixtures.allowed_namespaces with data.min_replicas as fixtures.min_replicas with data.default_min_replicas as fixtures.default_min_replicas with data.max_replicas as fixtures.max_replicas with data.default_max_replicas as fixtures.default_max_replicas with data.max_scale_step as fixtures.max_scale_step with data.min_confidence as fixtures.min_confidence
+}

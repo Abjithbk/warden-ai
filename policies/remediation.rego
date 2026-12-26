@@ -10,7 +10,7 @@ default risk := "high"
 
 # --- Action classes -------------------------------------------------
 # mutating actions change the cluster; notify actions only hand off to a human
-mutating_actions := {"restart", "scale", "rollback"}
+mutating_actions := {"restart", "scale", "rollback", "delete_pod"}
 
 notify_actions := {"escalate", "no_action"}
 
@@ -119,10 +119,10 @@ allow if {
 
 confident if input.confidence >= min_confidence
 
-# Restarts are low risk when allowed AND the agent is confident
+# Restarts (rollout or single pod) are low risk when allowed AND the agent is confident
 risk := "low" if {
 	allow
-	input.action == "restart"
+	input.action in {"restart", "delete_pod"}
 	confident
 }
 
