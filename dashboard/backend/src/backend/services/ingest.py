@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 import re
 from backend.models.audit import AuditLogEntry
-from backend.models.enums import ApprovalStatus,IncidentSeverity, IncidentStatus, PolicyVerdict
+from backend.models.enums import ApprovalStatus,IncidentSeverity, IncidentStatus, PolicyVerdict,ActionType
 from backend.services.auto_execute import try_auto_execute
 from backend.models.incident import (
     AgentDecision,
@@ -251,10 +251,14 @@ def record_diagnosis(
                     )
                 )
         needs_human = (
-            allowed
-            and not auto_done
-            and (status == "needs_approval" or (status == "auto_executable" and runnable))
-        )
+                allowed
+                and not auto_done
+                and (
+                    status == "needs_approval"
+                    or (status == "auto_executable"
+                        and (runnable or d.action == ActionType.rollback_deployment))
+                )
+            )
         if needs_human:
             inc.status = IncidentStatus.awaiting_approval
             pending = db.scalar(

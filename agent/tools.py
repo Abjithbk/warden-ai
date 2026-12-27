@@ -10,10 +10,11 @@ Requires, on EC2, in a separate background shell:
 from dotenv import load_dotenv
 load_dotenv()
 import requests
+import os
 from kubernetes import client, config
 
-PROMETHEUS_URL = "http://localhost:9090"
-TEMPO_URL = "http://localhost:3200"
+PROMETHEUS_URL = os.getenv("PROMETHEUS_URL", "http://prometheus-operated.monitoring:9090")
+TEMPO_URL = os.getenv("TEMPO_URL", "http://tempo.monitoring:3200")
 
 
 def _get_core_v1():

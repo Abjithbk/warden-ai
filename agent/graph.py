@@ -4,7 +4,7 @@ Graph: START -> retrieval -> gather_context -> diagnose -> policy_check -> execu
 policies.client and executor.executor are lazy-imported inside their nodes.
 If either is unavailable (M5/M7 not yet deployed), the graph degrades gracefully:
   policy_check  -> fails closed to needs_approval
-  execute_node  -> skips with reason logged
+
 """
 import os
 import logging
@@ -18,7 +18,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, START, END
 from pydantic import BaseModel, Field
 from kubernetes import client, config
-
+from tools import query_prometheus, query_tempo
 from rag.retriever import get_runbook, get_similar_incidents
 from schemas import Action
 
@@ -54,7 +54,6 @@ class AgentState(TypedDict):
     runbook_context: str
     incident_history: str
     diagnosis: dict
-    execution_result: dict
 
 
 # ---------------------------------------------------------------------------
@@ -121,7 +120,12 @@ def gather_context(state: AgentState) -> AgentState:
     except Exception as exc:
         log.warning("k8s context gather failed: %s", exc)
         lines.append(f"[k8s unavailable: {exc}]")
-
+    lines.append(query_prometheus(
+    f'sum by (pod) (increase(kube_pod_container_status_restarts_total{{namespace="{namespace}"}}[30m])) > 0'
+        ))
+    pod = alert.get("pod", "")
+    if pod:
+        lines.append(query_tempo(pod.rsplit("-", 2)[0]))
     state["k8s_context"] = "\n".join(lines)
     return state
 
@@ -284,63 +288,6 @@ def policy_check(state: AgentState) -> AgentState:
 
 
 # ---------------------------------------------------------------------------
-# Executor node
-# ---------------------------------------------------------------------------
-
-def execute_node(state: AgentState) -> AgentState:
-    """
-    Run the approved remediation action against the cluster.
-    - auto_executable -> runs immediately via executor.executor
-    - needs_approval  -> skips, waits for human via Slack/dashboard
-    - denied          -> skips
-    If executor module unavailable (M7 not yet deployed) — skips with reason logged.
-    """
-    diag = state.get("diagnosis", {})
-    if not diag:
-        state["execution_result"] = {"status": "skipped", "reason": "no diagnosis"}
-        return state
-
-    action = diag.get("action", "")
-    if action in ("no_action", "escalate"):
-        log.info("execute_node: action=%s — skipping", action)
-        state["execution_result"] = {"status": "skipped", "reason": f"action={action}"}
-        return state
-
-    policy_status = diag.get("policy_status", "needs_approval")
-    if policy_status != "auto_executable":
-        log.info("execute_node: policy_status=%s — skipping execution", policy_status)
-        state["execution_result"] = {
-            "status": "skipped",
-            "reason": f"policy_status={policy_status}",
-        }
-        return state
-
-    # Lazy import — executor not available until M7 is deployed
-    try:
-        from executor.executor import execute  # noqa: PLC0415
-    except ImportError:
-        log.warning("executor.executor not available — M7 not yet deployed")
-        state["execution_result"] = {
-            "status": "skipped",
-            "reason": "executor not available (M7 not yet deployed)",
-        }
-        return state
-
-    try:
-        result = execute(diag)
-        log.info("execution_result: %s", result)
-        state["execution_result"] = result
-    except Exception as exc:
-        log.error("executor failed: %s", exc)
-        state["execution_result"] = {
-            "status": "error",
-            "reason": f"executor error: {type(exc).__name__}: {exc}",
-        }
-
-    return state
-
-
-# ---------------------------------------------------------------------------
 # Graph
 # ---------------------------------------------------------------------------
 
@@ -350,11 +297,10 @@ def build_graph():
     g.add_node("gather_context", gather_context)
     g.add_node("diagnose", diagnose)
     g.add_node("policy_check", policy_check)
-    g.add_node("execute", execute_node)
     g.add_edge(START, "retrieval")
     g.add_edge("retrieval", "gather_context")
     g.add_edge("gather_context", "diagnose")
     g.add_edge("diagnose", "policy_check")
-    g.add_edge("policy_check", "execute")
-    g.add_edge("execute", END)
+    g.add_edge("policy_check", END)
+
     return g.compile()

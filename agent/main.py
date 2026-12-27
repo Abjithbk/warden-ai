@@ -57,7 +57,6 @@ def diagnose(req: DiagnoseRequest):
         "runbook_context": "",
         "incident_history": "",
         "diagnosis": {},
-        "execution_result": {},
     })
 
     diagnosis = result.get("diagnosis", {})
