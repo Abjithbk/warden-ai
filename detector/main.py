@@ -20,6 +20,7 @@ MAX_INCIDENTS = 200
 ZERO_TIME = "0001-01-01T00:00:00Z"
 AGENT_URL = os.environ.get("AGENT_URL", "http://localhost:8001")
 DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "http://localhost:8010/api/v1")
+INTERNAL_HEADERS = {"X-Internal-Key": os.getenv("INTERNAL_API_KEY", "")}
 
 
 class AMAlert(BaseModel):

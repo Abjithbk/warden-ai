@@ -1,5 +1,5 @@
 import axios from 'axios'
-
+import { supabase } from '../lib/supabase'
 // Base URL points to the FastAPI backend v1 prefix
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8010/api/v1'
 
@@ -27,7 +27,11 @@ export const api = axios.create({
     },
     timeout: 10000,
 })
-
+api.interceptors.request.use(async (config) => {
+    const { data } = await supabase.auth.getSession()
+    if (data.session) config.headers.Authorization = `Bearer ${data.session.access_token}`
+    return config
+})
 // Optional interceptor for logging or global error handling
 api.interceptors.response.use(
     (response) => response.data,
@@ -59,5 +63,14 @@ export const auditExportUrl = (params = {}) => {
     const qs = new URLSearchParams(params).toString()
     return `${API_BASE_URL}/audit/export${qs ? '?' + qs : ''}`
 }
-
+export const downloadAudit = async (params = {}) => {
+    const { data } = await supabase.auth.getSession()
+    const res = await fetch(auditExportUrl(params), {
+        headers: { Authorization: `Bearer ${data.session?.access_token}` },
+    })
+    if (!res.ok) return window.alert('Export failed')
+    const url = URL.createObjectURL(await res.blob())
+    Object.assign(document.createElement('a'), { href: url, download: 'audit-log.csv' }).click()
+    URL.revokeObjectURL(url)
+}
 export default api
