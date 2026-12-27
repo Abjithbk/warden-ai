@@ -31,6 +31,11 @@ class Settings(BaseSettings):
    
     database_url: str
 
+        # --- Auth ---
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    internal_api_key: str = ""
+
     # --- Slack ---
     slack_signing_secret: str = ""
     slack_bot_token: str = ""  # xoxb-...  (scope: chat:write)

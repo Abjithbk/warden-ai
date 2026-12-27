@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { LayoutDashboard, AlertTriangle, Shield, FileText, Settings, X } from 'lucide-react'
 import { useOverviewStats } from '../../api/queries'
-
+import { supabase } from '../../lib/supabase'
 const MENU_SECTIONS = [
   {
     title: 'MONITOR',
@@ -94,6 +94,10 @@ const Sidebar = ({ onClose }) => {
               }`}
           />
           <span>{apiOk ? 'API connected' : apiDown ? 'API unreachable' : 'Connecting...'}</span>
+          <button type="button" onClick={() => supabase.auth.signOut()}
+          className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-400 hover:bg-slate-800 hover:text-white">
+          Sign out
+        </button>
         </div>
       </div>
     </aside>

@@ -60,7 +60,7 @@ def client(db_session: Session):
 
     app.dependency_overrides[get_db] = override_get_db
     # Bypass dashboard auth in all tests — authentication is tested separately.
-    app.dependency_overrides[require_dashboard_auth] = lambda: None
+    app.dependency_overrides[require_dashboard_auth] = lambda: {"email": "tester@example.com", "role": "approver"}
 
     # slowapi's default storage is in-memory and shared across the whole
     # process — reset before every test so each one starts with a clean
