@@ -102,7 +102,7 @@ def notify_dashboard(incident: Incident) -> None:
         "slo": incident.slo if incident.slo != "unknown" else None,
     }
     try:
-        resp = httpx.post(f"{DASHBOARD_URL}/internal/ingest", json=payload, timeout=10)
+        resp = httpx.post(f"{DASHBOARD_URL}/internal/ingest", json=payload, headers=INTERNAL_HEADERS, timeout=10)
         resp.raise_for_status()
         log.info(json.dumps({"event": "dashboard_notified", "status": incident.status, "fingerprint": incident.fingerprint}))
     except Exception as exc:
@@ -137,7 +137,7 @@ def post_diagnosis(fingerprint: str, diag: dict) -> None:
         },
     }
     try:
-        r = httpx.post(f"{DASHBOARD_URL}/internal/diagnosis", json=body, timeout=10)
+        r = httpx.post(f"{DASHBOARD_URL}/internal/diagnosis", json=body, headers=INTERNAL_HEADERS, timeout=10)
         r.raise_for_status()
         log.info(json.dumps({"event": "diagnosis_saved", "fingerprint": fingerprint}))
     except Exception as exc:

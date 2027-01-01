@@ -71,7 +71,7 @@ const IncidentWorkflowSteps = ({
   const executed = action?.status === 'succeeded';
   const actionBlocksResolved = Boolean(action) && action.status !== 'succeeded';
   const showResolved = incident.status === 'resolved' && !actionBlocksResolved;
-  const canDecide = approvalState === 'awaiting' && !policyDenied;
+  const canDecide = approvalState === 'awaiting' && !policyDenied && incident.status === 'awaiting_approval';
 
   return (
     <div className="space-y-3.5">
