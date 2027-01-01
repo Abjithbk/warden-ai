@@ -1,6 +1,6 @@
 import secrets
 
-import httpx2 as httpx
+import httpx
 from fastapi import Depends, Header, HTTPException
 
 from backend.config import get_settings

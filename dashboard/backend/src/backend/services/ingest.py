@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 import re
 from backend.models.audit import AuditLogEntry
-from backend.models.enums import ApprovalStatus,IncidentSeverity, IncidentStatus, PolicyVerdict
+from backend.models.enums import ApprovalStatus,IncidentSeverity, IncidentStatus, PolicyVerdict,ActionType
 from backend.services.auto_execute import try_auto_execute
 from backend.models.incident import (
     AgentDecision,
@@ -179,7 +179,13 @@ def ingest_alert(db: Session, e) -> Incident:
                 inc.status = IncidentStatus.resolved
                 inc.resolved_at = e.resolved_at or datetime.now(timezone.utc)
         elif inc.status == IncidentStatus.resolved:   # re-fired after resolve
-            inc.status = IncidentStatus.active
+            pending = db.scalar(
+                select(ApprovalRequest.id).where(
+                    ApprovalRequest.incident_id == inc.id,
+                    ApprovalRequest.status == ApprovalStatus.pending,
+                ).limit(1)
+            )
+            inc.status = IncidentStatus.awaiting_approval if pending else IncidentStatus.active
             inc.resolved_at = None
         # otherwise keep status: don't knock an awaiting_approval incident back to active
         if e.burn is not None:
@@ -239,7 +245,28 @@ def record_diagnosis(
         status = p.policy_status.lower()
         runnable = d.action in executor_queue.ACTION_MAP
         auto_done = False
-        if allowed and status == "auto_executable" and runnable:
+        # only one action per service at a time
+        other = db.scalar(
+            select(Incident.id).where(
+                Incident.service == inc.service,
+                Incident.namespace == inc.namespace,
+                Incident.id != inc.id,
+                Incident.status.in_(
+                    [IncidentStatus.awaiting_approval, IncidentStatus.remediating]
+                ),
+            ).limit(1)
+        )
+        busy = other is not None or inc.status == IncidentStatus.remediating
+        if busy:
+            db.add(
+                AuditLogEntry(
+                    incident_id=inc.id,
+                    actor="warden",
+                    action="action_held",
+                    detail={"reason": "an action is already open for this service"},
+                )
+            )
+        if allowed and status == "auto_executable" and runnable and not busy:
             auto_done, why = try_auto_execute(db, inc, dec, check, d)
             if not auto_done:
                 db.add(
@@ -253,7 +280,12 @@ def record_diagnosis(
         needs_human = (
             allowed
             and not auto_done
-            and (status == "needs_approval" or (status == "auto_executable" and runnable))
+            and not busy
+            and (
+                status == "needs_approval"
+                or (status == "auto_executable"
+                    and (runnable or d.action == ActionType.rollback_deployment))
+            )
         )
         if needs_human:
             inc.status = IncidentStatus.awaiting_approval
