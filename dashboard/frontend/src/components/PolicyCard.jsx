@@ -1,9 +1,10 @@
-import { RotateCcw, Monitor, Flag, Check } from 'lucide-react'
+import { RotateCcw, Monitor, Flag, Shield, Check } from 'lucide-react'
 
-const ICONS = { RotateCcw, Monitor, Flag }
+const ICONS = { RotateCcw, Monitor, Flag, Shield }
 
-function PolicyCard({ icon, title, description, guardrails, enabled }) {
+function PolicyCard({ icon, title, description, guardrails, enabled, badge }) {
   const Icon = ICONS[icon] ?? Flag
+  const label = badge ?? (enabled ? 'Allowed' : 'Planned')
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900 p-6">
@@ -20,7 +21,7 @@ function PolicyCard({ icon, title, description, guardrails, enabled }) {
               : 'border-slate-500/30 bg-slate-500/15 text-slate-400'
             }`}
         >
-          {enabled ? 'Allowed' : 'Planned'}
+          {label}
         </span>
       </div>
       <p className="mt-4 text-sm text-slate-400">{description}</p>

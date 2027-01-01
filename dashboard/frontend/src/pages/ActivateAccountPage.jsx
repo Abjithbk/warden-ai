@@ -1,27 +1,37 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { User, Mail, Lock, Eye, EyeOff, Shield, ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import { User, Mail, Lock, Eye, EyeOff} from 'lucide-react';
 import AuthBranding from '../components/auth/AuthBranding';
 
 const inputClass =
   'w-full rounded-xl border border-slate-700 bg-slate-950 py-3 pl-11 pr-11 text-white placeholder-slate-500 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/40';
 
-// The four user roles of Warden
-const roles = ['Site Reliability Engineer', 'Approver', 'Administrator', 'Stakeholder'];
+
 
 const ActivateAccountPage = () => {
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState('');
 
-  // This email will come from the invite later. For now it is a fixed sample value.
-  const workEmail = 'you@company.com';
+const [error, setError] = useState('');
+const [workEmail, setWorkEmail] = useState('');
+const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    // The backend (server) connection will be added later
-  };
+useEffect(() => {
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    setWorkEmail(session?.user.email ?? '');
+  });
+  return () => data.subscription.unsubscribe();
+}, []);
+
+const handleSubmit = async (e) => {
+  e.preventDefault();
+  if (!workEmail) return setError('Open this page from your invite email.');
+  const { error } = await supabase.auth.updateUser({ password, data: { full_name: fullName } });
+  if (error) setError(error.message);
+  else navigate('/', { replace: true });
+};
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-950 px-6 py-10">
@@ -102,35 +112,8 @@ const ActivateAccountPage = () => {
               </div>
             </div>
 
-            {/* Role */}
-            <div>
-              <label htmlFor="role" className="mb-2 block text-sm text-white">
-                Role
-              </label>
-              <div className="relative">
-                <Shield className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-                <select
-                  id="role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  className={`w-full appearance-none rounded-xl border border-slate-700 bg-slate-950 py-3 pl-11 pr-11 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/40 ${
-                    role === '' ? 'text-slate-500' : 'text-white'
-                  }`}
-                >
-                  <option value="" disabled>
-                    Select your role
-                  </option>
-                  {roles.map((r) => (
-                    <option key={r} value={r} className="bg-slate-900 text-white">
-                      {r}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-              </div>
-            </div>
-
             {/* Activate account button */}
+            {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
             <button
               type="submit"
               className="w-full rounded-xl bg-violet-600 py-3 font-semibold text-white shadow-lg shadow-violet-600/30 transition-colors hover:bg-violet-500"

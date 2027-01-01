@@ -10,6 +10,7 @@ from backend.schemas.approval import (
     ApproveRequest,
     RejectRequest,
 )
+from backend.security.dashboard import require_approver
 from backend.schemas.incident import IncidentDetailOut, IncidentListOut
 from backend.services import approval_service, incident_service
 
@@ -41,10 +42,10 @@ def get_incident(incident_id: int, db: Session = Depends(get_db)) -> IncidentDet
 @router.post("/{incident_id}/approve", response_model=ApprovalActionResponse)
 @limiter.limit("10/minute")
 def approve(
-    request: Request, incident_id: int, body: ApproveRequest, db: Session = Depends(get_db)
+    request: Request, incident_id: int, body: ApproveRequest, db: Session = Depends(get_db),user: dict = Depends(require_approver)
 ) -> ApprovalActionResponse:
     incident, approval, action = approval_service.approve_incident(
-        db, incident_id, body.actioned_by
+        db, incident_id, f"dashboard:{user['email']}"
     )
     return ApprovalActionResponse(
         incident_id=incident.id,
@@ -60,10 +61,10 @@ def approve(
 @router.post("/{incident_id}/reject", response_model=ApprovalActionResponse)
 @limiter.limit("10/minute")
 def reject(
-    request: Request, incident_id: int, body: RejectRequest, db: Session = Depends(get_db)
+    request: Request, incident_id: int, body: RejectRequest, db: Session = Depends(get_db),user: dict = Depends(require_approver)
 ) -> ApprovalActionResponse:
     incident, approval = approval_service.reject_incident(
-        db, incident_id, body.actioned_by, body.reason
+        db, incident_id, f"dashboard:{user['email']}", body.reason
     )
     return ApprovalActionResponse(
         incident_id=incident.id,

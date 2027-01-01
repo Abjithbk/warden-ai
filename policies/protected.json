@@ -1,8 +1,24 @@
 {
-  "protected_namespaces": ["kube-system", "monitoring", "kube-node-lease", "kube-public"],
+  "protected_namespaces": [
+    "kube-system",
+    "kube-node-lease",
+    "kube-public",
+    "monitoring",
+    "warden-system",
+    "chaos-mesh",
+    "local-path-storage"
+  ],
+  "allowed_namespaces": ["warden-demo"],
   "min_replicas": {
     "checkoutservice": 2,
     "frontend": 2
   },
-  "default_min_replicas": 1
+  "default_min_replicas": 1,
+  "max_replicas": {
+    "checkoutservice": 5,
+    "frontend": 5
+  },
+  "default_max_replicas": 5,
+  "max_scale_step": 2,
+  "min_confidence": 0.7
 }

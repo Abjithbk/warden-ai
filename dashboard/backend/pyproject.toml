@@ -12,6 +12,7 @@ dependencies = [
     "cryptography>=51.0.1",
     "faker>=40.38.0",
     "fastapi>=0.141.1",
+    "httpx>=0.29.0",
     "psycopg[binary]>=3.3.5",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.2",

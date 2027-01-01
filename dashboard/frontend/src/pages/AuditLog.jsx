@@ -4,7 +4,7 @@ import SearchBar from '../components/common/SearchBar'
 import Pagination from '../components/common/Pagination'
 import AuditTable from '../components/audit/AuditTable'
 import { useAuditLogs } from '../api/queries'
-import { auditExportUrl } from '../api/client'
+import { downloadAudit } from '../api/client'
 import { AUDIT_ACTION } from '../constants/status'
 import { useDebounce } from '../hooks/useDebounce'
 
@@ -42,7 +42,8 @@ const AuditLog = () => {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Audit Log" subtitle="Every pipeline event, in order">
         <a
-          href={auditExportUrl(filters)}
+          href="#export"
+          onClick={(e) => { e.preventDefault(); downloadAudit(filters) }}
           download
           className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white"
         >

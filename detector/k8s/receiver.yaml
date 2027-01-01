@@ -63,6 +63,13 @@ spec:
           env:
             - name: AGENT_URL
               value: "http://warden-agent.warden-system.svc:8001"
+            - name: DASHBOARD_URL
+              value: "http://172.18.0.1:8010/api/v1"
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: warden-internal
+                  key: INTERNAL_API_KEY
 ---
 apiVersion: v1
 kind: Service

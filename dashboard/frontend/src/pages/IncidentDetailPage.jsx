@@ -8,6 +8,7 @@ import IncidentRecentLogsCard from '../components/incidents/IncidentRecentLogsCa
 import IncidentWorkflowSteps from '../components/incidents/IncidentWorkflowSteps'
 import { useIncident, useIncidentActions } from '../api/queries'
 import { getIncidentStatus } from '../constants/status'
+import { parseApiDate, humanize } from '../utils/format'
 
 const BackLink = () => (
   <Link
@@ -47,7 +48,12 @@ const IncidentDetailPage = () => {
   const actionError = approve.error || reject.error || notify.error
   const actionLoading = approve.isPending || reject.isPending
   const lastApproval = incident.approval_requests.at(-1)
-
+  const activityLogs = (incident.audit_log ?? []).slice(-5).map((e) => ({
+    id: e.id,
+    time: parseApiDate(e.created_at).toISOString().slice(11, 19),
+    level: 'INFO',
+    message: `${e.actor}: ${humanize(e.action)}`,
+  }))
   const submitReject = (e) => {
     e.preventDefault()
     const reason = rejectReason.trim()
@@ -90,7 +96,7 @@ const IncidentDetailPage = () => {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-4">
           <IncidentMetadataCard incident={incident} />
-          <IncidentRecentLogsCard />
+          <IncidentRecentLogsCard logs={activityLogs} />
         </div>
 
         <div className="lg:col-span-8">

@@ -41,6 +41,8 @@ class DiagnosisIn(BaseModel):
     reason: str | None = None
     confidence: float | None = None
     risk: str | None = None
+    desired_replicas: int | None = None
+    current_replicas: int | None = None
 
 
 class PolicyIn(BaseModel):
@@ -52,4 +54,9 @@ class PolicyIn(BaseModel):
 class IngestPayload(BaseModel):
     incident: IncidentIn
     diagnosis: DiagnosisIn | None = None
+    policy: PolicyIn | None = None
+
+class DiagnosisEventIn(BaseModel):
+    fingerprint: str
+    diagnosis: DiagnosisIn
     policy: PolicyIn | None = None

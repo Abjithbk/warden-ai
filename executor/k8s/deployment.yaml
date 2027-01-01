@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warden-executor
+  namespace: warden-system
+  labels:
+    app: warden-executor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: warden-executor
+  template:
+    metadata:
+      labels:
+        app: warden-executor
+    spec:
+      serviceAccountName: warden-executor
+      containers:
+        - name: executor
+          image: warden-executor:dev
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PROMETHEUS_URL
+              value: http://prometheus-operated.monitoring.svc:9090
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: warden-executor-db
+                  key: DATABASE_URL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
